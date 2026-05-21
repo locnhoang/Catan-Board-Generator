@@ -77,6 +77,28 @@ button.sm { font-size: 11px; padding: 5px 8px; }
 .warn  { color:#e67e22; }
 .bad   { color:#c0392b; }
 
+.options-card { padding: 0; }
+.options-toggle {
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: bold;
+  color: #4a3010;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 8px;
+}
+.options-toggle:hover { background: rgba(200,164,21,0.1); }
+.options-arrow { font-size: 10px; transition: transform 0.2s; }
+.options-toggle[aria-expanded="true"] .options-arrow { transform: rotate(90deg); }
+.options-body { display: none; padding: 0 12px 10px; }
+.options-body.open { display: block; }
+
 .toggle-row {
   display: flex;
   justify-content: space-between;
@@ -145,12 +167,16 @@ input[type=checkbox] { accent-color: #c8a415; cursor: pointer; }
       <div id="status"></div>
     </div>
 
-    <div class="card">
-      <h3>Rules &amp; Constraints</h3>
-      <div class="toggle-row"><label>No touching 6 &amp; 8</label>     <input type="checkbox" id="t-reds"   checked></div>
-      <div class="toggle-row"><label>No resource starvation</label>     <input type="checkbox" id="t-starve" checked></div>
-      <div class="toggle-row"><label>No heavy clumping</label>          <input type="checkbox" id="t-clump"  checked></div>
-      <div class="toggle-row"><label>Smart port placement</label>       <input type="checkbox" id="t-ports"  checked></div>
+    <div class="card options-card">
+      <button class="options-toggle" id="options-toggle" aria-expanded="false">
+        Options <span class="options-arrow">▸</span>
+      </button>
+      <div class="options-body" id="options-body">
+        <div class="toggle-row"><label>No touching 6 &amp; 8</label>     <input type="checkbox" id="t-reds"   checked></div>
+        <div class="toggle-row"><label>No resource starvation</label>     <input type="checkbox" id="t-starve" checked></div>
+        <div class="toggle-row"><label>No heavy clumping</label>          <input type="checkbox" id="t-clump"  checked></div>
+        <div class="toggle-row"><label>Smart port placement</label>       <input type="checkbox" id="t-ports"  checked></div>
+      </div>
     </div>
 
     <div class="card">
@@ -668,6 +694,12 @@ document.getElementById('seed-box').addEventListener('click',function(){
   this.removeAttribute('readonly');
   this.select();
   this.setAttribute('readonly','');
+});
+
+document.getElementById('options-toggle').addEventListener('click', function() {
+  const expanded = this.getAttribute('aria-expanded') === 'true';
+  this.setAttribute('aria-expanded', String(!expanded));
+  document.getElementById('options-body').classList.toggle('open', !expanded);
 });
 </script>
 </body>

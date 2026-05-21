@@ -139,7 +139,7 @@ input[type=checkbox] { accent-color: #c8a415; cursor: pointer; }
 </head>
 <body>
 <div class="app">
-  <canvas id="board" width="700" height="700"></canvas>
+  <canvas id="board" width="700" height="628"></canvas>
   <div class="panel">
 
     <div class="card">
@@ -253,9 +253,14 @@ const PORT_TYPES_POOL = ['generic','generic','generic','generic','wood','wheat',
 // ── CANVAS SETUP ───────────────────────────────────────────────────────────────
 const canvas = document.getElementById('board');
 const ctx    = canvas.getContext('2d');
-const HS     = 66;          // hex circumradius
-const CX     = canvas.width  / 2;
-const CY     = canvas.height / 2;
+// Frame: catan_frame_potential.png at 1600×1410, displayed at 700×628.
+// Slight y-stretch (1410→628 vs 1600→700) normalises the image's non-regular hex
+// aspect ratio so our pointy-top hexes align.  Measured from red "6"/"8" tokens:
+//   COL_W_img=233.7px  ROW_H_img=198.75px  board-center=(821,691)
+// At canvas scale (700/1600, 628/1410): HS≈59, CX≈359, CY≈308
+const HS     = 59;
+const CX     = 359;
+const CY     = 308;
 const COL_W  = HS * Math.sqrt(3);
 const ROW_H  = HS * 1.5;
 
@@ -277,15 +282,26 @@ function hexCorners(cx, cy, size) {
 
 // ── IMAGE LOADING ──────────────────────────────────────────────────────────────
 const IMGS = {};
-let imgsDone = 0;
+let frameImg = null;
+let frameLoaded = false;
+
 function loadImages(cb) {
+  const total = RESOURCES.length + 1;  // +1 for frame
+  let done = 0;
+  const tick = () => { if(++done === total) cb(); };
+
   RESOURCES.forEach(res => {
     const img = new Image();
-    img.onload  = () => { if(++imgsDone===RESOURCES.length) cb(); };
-    img.onerror = () => { IMGS[res]=null; if(++imgsDone===RESOURCES.length) cb(); };
+    img.onload  = tick;
+    img.onerror = () => { IMGS[res]=null; tick(); };
     img.src = `../images/${res}.jpg`;
     IMGS[res] = img;
   });
+
+  frameImg = new Image();
+  frameImg.onload  = () => { frameLoaded = true; tick(); };
+  frameImg.onerror = tick;
+  frameImg.src = '../images/catan_frame_potential.png';
 }
 
 // ── BOARD STATE ────────────────────────────────────────────────────────────────
@@ -593,55 +609,22 @@ function drawHex(hex) {
   }
 }
 
-function drawPorts() {
-  ports.forEach((type, si) => {
-    const slot = PORT_SLOTS[si];
-    if(slot.hexIdx>=board.length) return;
-    const {x,y} = hexCenter(board[slot.hexIdx].pos);
-    const corners = hexCorners(x,y,HS);
-    const c1=corners[slot.side%6], c2=corners[(slot.side+1)%6];
-    const mx=(c1.x+c2.x)/2, my=(c1.y+c2.y)/2;
-    const dx=mx-x,dy=my-y,len=Math.sqrt(dx*dx+dy*dy);
-    const px=mx+(dx/len)*30, py=my+(dy/len)*30;
-
-    // Connection lines
-    ctx.beginPath(); ctx.moveTo(c1.x,c1.y); ctx.lineTo(px,py);
-    ctx.strokeStyle='#8b6914'; ctx.lineWidth=1; ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(c2.x,c2.y); ctx.lineTo(px,py);
-    ctx.stroke();
-
-    // Port circle
-    ctx.beginPath(); ctx.arc(px,py,15,0,Math.PI*2);
-    const isGeneric = type==='generic';
-    ctx.fillStyle=isGeneric?'#f5e8c0':RES_COLOR[type]||'#f5e8c0';
-    ctx.fill();
-    ctx.strokeStyle='#8b6914'; ctx.lineWidth=1.5; ctx.stroke();
-
-    // Label
-    ctx.fillStyle=isGeneric?'#2c1a0e':'#fff';
-    ctx.font='bold 7px Georgia'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    if(isGeneric) {
-      ctx.fillText('3:1',px,py);
-    } else {
-      ctx.fillText(RES_LABEL[type]?.slice(0,3).toUpperCase()||'',px,py-3);
-      ctx.font='6px Georgia'; ctx.fillText('2:1',px,py+4);
-    }
-  });
-}
-
 function render() {
   if(!board.length) return;
 
-  // Ocean
-  const g=ctx.createRadialGradient(CX,CY,80,CX,CY,380);
-  g.addColorStop(0,'#5ab3d4'); g.addColorStop(1,'#2a7db0');
-  ctx.fillStyle=g; ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Island sand base
-  hexPath(CX,CY,HS*5.6);
-  ctx.fillStyle='#e0c06a'; ctx.fill();
+  if(frameLoaded && frameImg) {
+    ctx.drawImage(frameImg, 0, 0, canvas.width, canvas.height);
+  } else {
+    // Fallback ocean while frame loads
+    const g=ctx.createRadialGradient(CX,CY,80,CX,CY,380);
+    g.addColorStop(0,'#5ab3d4'); g.addColorStop(1,'#2a7db0');
+    ctx.fillStyle=g; ctx.fillRect(0,0,canvas.width,canvas.height);
+    hexPath(CX,CY,HS*5.6);
+    ctx.fillStyle='#e0c06a'; ctx.fill();
+  }
 
-  drawPorts();
   board.forEach(hex=>drawHex(hex));
 }
 

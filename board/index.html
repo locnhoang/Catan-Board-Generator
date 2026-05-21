@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Catan Board Generator</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #5ba3c9;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: Georgia, serif;
+}
+.app {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  padding: 20px;
+}
+canvas#board {
+  display: block;
+  filter: drop-shadow(0 10px 40px rgba(0,0,0,0.55));
+}
+.panel {
+  width: 210px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: #2c1a0e;
+}
+.card {
+  background: rgba(255,245,220,0.95);
+  border: 2px solid #c8a415;
+  border-radius: 10px;
+  padding: 12px;
+}
+.card h3 {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: #8b6914;
+  margin-bottom: 9px;
+  font-weight: bold;
+}
+.btn-group { display: flex; flex-direction: column; gap: 6px; }
+button {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1.5px solid #c8a415;
+  border-radius: 6px;
+  background: #f5e8b0;
+  color: #2c1a0e;
+  font-family: Georgia, serif;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+button:hover { background: #e8d070; }
+button.primary { background: #c8a415; color: #fff; font-weight: bold; border-color: #a07a00; }
+button.primary:hover { background: #a07a00; }
+button.sm { font-size: 11px; padding: 5px 8px; }
+
+.score-big { text-align: center; font-size: 34px; font-weight: bold; color: #8b2500; line-height:1; margin: 2px 0; }
+.score-label { text-align:center; font-size:9px; color:#8b6914; text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; }
+.score-bar { height:7px; background:rgba(0,0,0,0.1); border-radius:4px; overflow:hidden; margin-bottom:8px; }
+.score-fill { height:100%; border-radius:4px; background:linear-gradient(90deg,#c0392b 0%,#e67e22 50%,#27ae60 100%); transition:width 0.4s; }
+
+.sub-scores { display:flex; flex-direction:column; gap:3px; }
+.sub-row { display:flex; justify-content:space-between; align-items:center; font-size:10px; }
+.sub-name { color:#666; }
+.sub-val { font-weight:bold; font-size:11px; }
+.good  { color:#27ae60; }
+.warn  { color:#e67e22; }
+.bad   { color:#c0392b; }
+
+.toggle-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  padding: 3px 0;
+}
+.toggle-row label { cursor: pointer; color: #4a3010; }
+input[type=checkbox] { accent-color: #c8a415; cursor: pointer; }
+
+.seed-input {
+  width: 100%;
+  font-size: 9px;
+  padding: 5px;
+  border: 1px solid #c8a415;
+  border-radius: 4px;
+  background: #fdf8ee;
+  color: #2c1a0e;
+  font-family: monospace;
+  margin-bottom: 5px;
+  resize: none;
+  height: 38px;
+}
+.seed-btns { display:flex; gap:5px; }
+.seed-btns button { flex:1; }
+
+.legend-item { display:flex; align-items:center; gap:7px; font-size:11px; padding:2px 0; }
+.legend-swatch { width:13px; height:13px; border-radius:3px; border:1px solid rgba(0,0,0,0.2); flex-shrink:0; }
+
+#status { font-size:10px; color:#8b6914; text-align:center; min-height:14px; margin-top:3px; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.spinner {
+  display:inline-block; width:10px; height:10px;
+  border:2px solid rgba(200,164,21,0.3); border-top-color:#c8a415;
+  border-radius:50%; animation:spin 0.7s linear infinite; vertical-align:middle; margin-right:3px;
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <canvas id="board" width="700" height="700"></canvas>
+  <div class="panel">
+
+    <div class="card">
+      <h3>Generate</h3>
+      <div class="btn-group">
+        <button class="primary" onclick="cmdNew()">New Board</button>
+        <button onclick="cmdBalanced()">Balanced Board</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Shuffle</h3>
+      <div class="btn-group">
+        <button onclick="cmdShuffleRes()">Resources Only</button>
+        <button onclick="cmdShuffleNums()">Numbers Only</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Balance Score</h3>
+      <div class="score-big" id="score-big">--</div>
+      <div class="score-label">out of 100</div>
+      <div class="score-bar"><div class="score-fill" id="score-fill" style="width:0%"></div></div>
+      <div class="sub-scores" id="sub-scores"></div>
+      <div id="status"></div>
+    </div>
+
+    <div class="card">
+      <h3>Rules &amp; Constraints</h3>
+      <div class="toggle-row"><label>No touching 6 &amp; 8</label>     <input type="checkbox" id="t-reds"   checked></div>
+      <div class="toggle-row"><label>No resource starvation</label>     <input type="checkbox" id="t-starve" checked></div>
+      <div class="toggle-row"><label>No heavy clumping</label>          <input type="checkbox" id="t-clump"  checked></div>
+      <div class="toggle-row"><label>Smart port placement</label>       <input type="checkbox" id="t-ports"  checked></div>
+    </div>
+
+    <div class="card">
+      <h3>Share / Load</h3>
+      <textarea class="seed-input" id="seed-box" placeholder="Seed appears here…" readonly></textarea>
+      <div class="seed-btns">
+        <button class="sm" onclick="cmdCopy()">Copy</button>
+        <button class="sm" onclick="cmdLoad()">Load</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Legend</h3>
+      <div id="legend"></div>
+    </div>
+
+  </div><!-- panel -->
+</div><!-- app -->
+
+<script>
+// ── CONSTANTS ──────────────────────────────────────────────────────────────────
+const RESOURCES   = ['wood','wheat','sheep','brick','ore','desert'];
+const RES_DIST    = {wheat:4,sheep:4,wood:4,brick:3,ore:3,desert:1};
+const NUM_DIST    = [2,3,3,4,4,5,5,6,6,8,8,9,9,10,10,11,11,12];
+const PIPS        = {2:1,3:2,4:3,5:4,6:5,8:5,9:4,10:3,11:2,12:1};
+const RES_COLOR   = {wood:'#2d6a2d',wheat:'#c8a415',sheep:'#7ab648',brick:'#b54f20',ore:'#7a6fa0',desert:'#d4b96a'};
+const RES_LABEL   = {wood:'Forest',wheat:'Fields',sheep:'Pasture',brick:'Hills',ore:'Mountains',desert:'Desert'};
+
+// ── BOARD GEOMETRY ─────────────────────────────────────────────────────────────
+const ROW_SIZES  = [3,4,5,4,3];
+const HEX_POS    = [
+  {r:0,c:0},{r:0,c:1},{r:0,c:2},
+  {r:1,c:0},{r:1,c:1},{r:1,c:2},{r:1,c:3},
+  {r:2,c:0},{r:2,c:1},{r:2,c:2},{r:2,c:3},{r:2,c:4},
+  {r:3,c:0},{r:3,c:1},{r:3,c:2},{r:3,c:3},
+  {r:4,c:0},{r:4,c:1},{r:4,c:2}
+];
+
+// Geometrically-correct adjacency for a 3-4-5-4-3 board
+const ADJ = {
+  0:[1,3,4],        1:[0,2,4,5],      2:[1,5,6],
+  3:[0,4,7,8],      4:[0,1,3,5,8,9],  5:[1,2,4,6,9,10],  6:[2,5,10,11],
+  7:[3,8,12],       8:[3,4,7,9,12,13],9:[4,5,8,10,13,14],10:[5,6,9,11,14,15],11:[6,10,15],
+  12:[7,8,13,16],   13:[8,9,12,14,16,17],14:[9,10,13,15,17,18],15:[10,11,14,18],
+  16:[12,13,17],    17:[13,14,16,18],  18:[14,15,17]
+};
+
+// 6 corner regions used for starting-spot viability
+const CORNERS = [
+  [0,1,3],   [1,2,5],   [3,7,8],
+  [6,10,11], [12,13,16],[14,15,18]
+];
+
+// Left / right halves for pip-balance check
+const LEFT_HEX  = [0,3,4,7,8,12,13,16];
+const RIGHT_HEX = [2,5,6,9,10,11,14,15,18];
+
+// ── PORT SLOTS ─────────────────────────────────────────────────────────────────
+// Each slot: hex the port "hangs off" + which edge (side 0-5) faces outward
+// nearby = hex indices considered "close" (for smart placement scoring)
+const PORT_SLOTS = [
+  {hexIdx:3,  side:4, nearby:[0,3,7]},      // upper-left coast
+  {hexIdx:0,  side:5, nearby:[0,1]},         // top-left
+  {hexIdx:1,  side:5, nearby:[0,1,2]},       // top
+  {hexIdx:2,  side:0, nearby:[1,2,5,6]},     // top-right
+  {hexIdx:6,  side:0, nearby:[2,5,6,10,11]}, // right-upper
+  {hexIdx:11, side:1, nearby:[6,10,11,15]},  // right-lower
+  {hexIdx:15, side:2, nearby:[10,11,14,15]}, // lower-right
+  {hexIdx:18, side:2, nearby:[14,15,17,18]}, // bottom
+  {hexIdx:16, side:3, nearby:[12,13,16,17]}, // lower-left
+];
+const PORT_TYPES_POOL = ['generic','generic','generic','generic','wood','wheat','sheep','brick','ore'];
+
+// ── CANVAS SETUP ───────────────────────────────────────────────────────────────
+const canvas = document.getElementById('board');
+const ctx    = canvas.getContext('2d');
+const HS     = 66;          // hex circumradius
+const CX     = canvas.width  / 2;
+const CY     = canvas.height / 2;
+const COL_W  = HS * Math.sqrt(3);
+const ROW_H  = HS * 1.5;
+
+function hexCenter(pos) {
+  const offset = ((5 - ROW_SIZES[pos.r]) / 2) * COL_W;
+  return {
+    x: CX - 2*COL_W + offset + pos.c * COL_W,
+    y: CY - 2*ROW_H + pos.r  * ROW_H
+  };
+}
+function hexCorners(cx, cy, size) {
+  const pts = [];
+  for (let i=0;i<6;i++) {
+    const a = Math.PI/180*(60*i-30);
+    pts.push({x: cx+size*Math.cos(a), y: cy+size*Math.sin(a)});
+  }
+  return pts;
+}
+
+// ── IMAGE LOADING ──────────────────────────────────────────────────────────────
+const IMGS = {};
+let imgsDone = 0;
+function loadImages(cb) {
+  RESOURCES.forEach(res => {
+    const img = new Image();
+    img.onload  = () => { if(++imgsDone===RESOURCES.length) cb(); };
+    img.onerror = () => { IMGS[res]=null; if(++imgsDone===RESOURCES.length) cb(); };
+    img.src = `../images/${res}.jpg`;
+    IMGS[res] = img;
+  });
+}
+
+// ── BOARD STATE ────────────────────────────────────────────────────────────────
+let board = [];   // [{resource, number, pos}]
+let ports = [];   // ['generic'|'wood'|...] length 9, one per PORT_SLOT
+
+function shuffle(a) {
+  for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+  return a;
+}
+
+function makeBoardRaw() {
+  const res = [];
+  for(const [r,n] of Object.entries(RES_DIST)) for(let i=0;i<n;i++) res.push(r);
+  shuffle(res);
+  const nums = shuffle([...NUM_DIST]);
+  let ni=0;
+  return HEX_POS.map(pos => {
+    const resource = res.shift();
+    return { resource, number: resource==='desert'?null:nums[ni++], pos };
+  });
+}
+
+function assignPorts(b, smart) {
+  const pool = shuffle([...PORT_TYPES_POOL]);
+  if(!smart) return pool;
+  // Greedy: for each resource port type, pick the slot that maximises pip sum for that resource
+  const resPorts  = pool.filter(t=>t!=='generic');
+  const genCount  = pool.filter(t=>t==='generic').length;
+  const used      = new Set();
+  const result    = new Array(PORT_SLOTS.length).fill('generic');
+
+  for(const res of resPorts) {
+    let best=-1, bestScore=-1;
+    PORT_SLOTS.forEach(({nearby}, i) => {
+      if(used.has(i)) return;
+      const score = nearby.reduce((s,idx)=>{
+        const h=b[idx]; return h&&h.resource===res&&h.number ? s+(PIPS[h.number]||0) : s;
+      }, 0);
+      if(score>bestScore){bestScore=score;best=i;}
+    });
+    if(best>=0){ result[best]=res; used.add(best); }
+  }
+  return result;
+}
+
+// ── CONSTRAINT CHECKS (hard rules) ────────────────────────────────────────────
+function hasAdjacentReds(b) {
+  const hot = b.filter(h=>h.number===6||h.number===8);
+  for(const h of hot) {
+    const i = b.indexOf(h);
+    if(hot.some(h2=>h2!==h && (ADJ[i]||[]).includes(b.indexOf(h2)))) return true;
+  }
+  return false;
+}
+
+function hasStarvation(b) {
+  // A resource is "starved" if its best pip < 3 (= number ≤4 or ≥10, rarely rolled)
+  for(const res of ['wood','wheat','sheep','brick','ore']) {
+    const hexes = b.filter(h=>h.resource===res&&h.number);
+    if(!hexes.length) return true;
+    const best = Math.max(...hexes.map(h=>PIPS[h.number]||0));
+    if(best < 3) return true;
+  }
+  return false;
+}
+
+function getMaxCluster(b) {
+  const visited = new Set();
+  let max = 0;
+  for(let i=0;i<b.length;i++) {
+    if(visited.has(i)) continue;
+    const res=b[i].resource, stack=[i]; let sz=0;
+    while(stack.length) {
+      const idx=stack.pop();
+      if(visited.has(idx)) continue;
+      visited.add(idx); sz++;
+      (ADJ[idx]||[]).forEach(a=>{ if(!visited.has(a)&&b[a].resource===res) stack.push(a); });
+    }
+    if(sz>max) max=sz;
+  }
+  return max;
+}
+
+function meetsConstraints(b, settings) {
+  if(settings.noReds   && hasAdjacentReds(b))    return false;
+  if(settings.noStarve && hasStarvation(b))       return false;
+  if(settings.noClump  && getMaxCluster(b)>3)    return false;
+  return true;
+}
+
+function generateConstrained(settings, maxTries=500) {
+  for(let i=0;i<maxTries;i++) {
+    const b = makeBoardRaw();
+    if(meetsConstraints(b,settings)) return b;
+  }
+  return makeBoardRaw(); // fallback if constraints can't all be met
+}
+
+// ── BALANCE SCORING ────────────────────────────────────────────────────────────
+function pipSum(b, indices) {
+  return indices.reduce((s,i)=>s+(b[i]&&b[i].number?PIPS[b[i].number]||0:0),0);
+}
+
+function subScores(b) {
+  // 1. Adjacent reds (0-100)
+  let redPairs=0;
+  const hot=b.filter(h=>h.number===6||h.number===8);
+  for(const h of hot){const i=b.indexOf(h);for(const h2 of hot){if(h2!==h&&(ADJ[i]||[]).includes(b.indexOf(h2)))redPairs++;}}
+  redPairs/=2; // each pair counted twice
+  const adjacency = Math.max(0,100-redPairs*50);
+
+  // 2. Clumping (0-100)
+  const maxClust = getMaxCluster(b);
+  const clumping = Math.max(0,100-(Math.max(0,maxClust-2)*20));
+
+  // 3. Starvation (0-100) – worst-resource best pip
+  const bestPips = ['wood','wheat','sheep','brick','ore'].map(res=>{
+    const hs=b.filter(h=>h.resource===res&&h.number);
+    return hs.length ? Math.max(...hs.map(h=>PIPS[h.number]||0)) : 0;
+  });
+  const minBest = Math.min(...bestPips);
+  const starvation = minBest>=4 ? 100 : minBest>=3 ? 70 : minBest>=2 ? 40 : 0;
+
+  // 4. Pip balance left vs right (0-100)
+  const lp=pipSum(b,LEFT_HEX), rp=pipSum(b,RIGHT_HEX);
+  const pipBalance = Math.max(0,100-Math.abs(lp-rp)*3);
+
+  // 5. Viable starting spots – max minus min corner pip score (0-100)
+  const cPips = CORNERS.map(region=>pipSum(b,region));
+  const cMin=Math.min(...cPips), cMax=Math.max(...cPips);
+  const startSpots = cMax>0 ? Math.max(0,100-((cMax-cMin)/cMax)*120) : 100;
+
+  return {adjacency,clumping,starvation,pipBalance,startSpots};
+}
+
+function calcScore(b) {
+  const s = subScores(b);
+  return Math.round(0.30*s.adjacency + 0.20*s.clumping + 0.20*s.starvation + 0.15*s.pipBalance + 0.15*s.startSpots);
+}
+
+// ── COMMANDS ───────────────────────────────────────────────────────────────────
+function settings() {
+  return {
+    noReds:   document.getElementById('t-reds').checked,
+    noStarve: document.getElementById('t-starve').checked,
+    noClump:  document.getElementById('t-clump').checked,
+    smartPorts: document.getElementById('t-ports').checked,
+  };
+}
+
+function cmdNew() {
+  const s = settings();
+  board = generateConstrained(s);
+  ports = assignPorts(board, s.smartPorts);
+  render(); updatePanel();
+}
+
+function cmdBalanced() {
+  setStatus('<span class="spinner"></span>Searching…');
+  setTimeout(() => {
+    const s = settings();
+    let best=null, bestSc=-1;
+    for(let i=0;i<300;i++) {
+      const b = generateConstrained(s, 20);
+      const sc = calcScore(b);
+      if(sc>bestSc){bestSc=sc;best=b;}
+    }
+    board = best;
+    ports = assignPorts(board, s.smartPorts);
+    render(); updatePanel(); setStatus('');
+  }, 20);
+}
+
+function cmdShuffleRes() {
+  const di = board.findIndex(h=>h.resource==='desert');
+  const pool = shuffle(board.map(h=>h.resource).filter(r=>r!=='desert'));
+  let ni=0;
+  board = board.map((h,i)=>({...h, resource: i===di?'desert':pool[ni++]}));
+  if(settings().smartPorts) ports = assignPorts(board, true);
+  render(); updatePanel();
+}
+
+function cmdShuffleNums() {
+  const nums = shuffle(board.filter(h=>h.number!==null).map(h=>h.number));
+  let ni=0;
+  board = board.map(h=>({...h, number:h.resource==='desert'?null:nums[ni++]}));
+  if(settings().smartPorts) ports = assignPorts(board, true);
+  render(); updatePanel();
+}
+
+// ── SEED ───────────────────────────────────────────────────────────────────────
+const R2C={wood:'W',wheat:'G',sheep:'S',brick:'B',ore:'O',desert:'D'};
+const C2R={W:'wood',G:'wheat',S:'sheep',B:'brick',O:'ore',D:'desert'};
+const P2C={generic:'G',wood:'W',wheat:'T',sheep:'S',brick:'B',ore:'O'};
+const C2P={G:'generic',W:'wood',T:'wheat',S:'sheep',B:'brick',O:'ore'};
+
+function encodeSeed(b, p) {
+  const res = b.map(h=>R2C[h.resource]).join('');
+  const nums = b.filter(h=>h.number!==null).map(h=>String(h.number).padStart(2,'0')).join('');
+  const pts  = p.map(t=>P2C[t]).join('');
+  return res+nums+pts; // 19 + 36 + 9 = 64 chars
+}
+
+function decodeSeed(seed) {
+  seed = seed.trim();
+  if(seed.length<55) return null;
+  try {
+    const resources = seed.slice(0,19).split('').map(c=>C2R[c]);
+    const numStr    = seed.slice(19,55);
+    const nums = []; for(let i=0;i<36;i+=2) nums.push(parseInt(numStr.slice(i,i+2)));
+    const pStr = seed.slice(55,64);
+    const pts  = pStr.split('').map(c=>C2P[c]||'generic');
+    if(resources.some(r=>!r)) return null;
+    let ni=0;
+    const b = HEX_POS.map((pos,i)=>{
+      const resource=resources[i];
+      return {resource, number:resource==='desert'?null:nums[ni++], pos};
+    });
+    return {board:b, ports:pts};
+  } catch(e){ return null; }
+}
+
+function cmdCopy() {
+  const seed = encodeSeed(board, ports);
+  const box = document.getElementById('seed-box');
+  box.value = seed;
+  box.removeAttribute('readonly');
+  navigator.clipboard?.writeText(seed).catch(()=>{});
+  box.setAttribute('readonly','');
+  setStatus('Copied!');
+  setTimeout(()=>setStatus(''),1500);
+}
+
+function cmdLoad() {
+  const box = document.getElementById('seed-box');
+  box.removeAttribute('readonly');
+  const val = box.value.trim();
+  box.setAttribute('readonly','');
+  if(!val){ setStatus('Paste a seed first'); setTimeout(()=>setStatus(''),1500); return; }
+  const decoded = decodeSeed(val);
+  if(!decoded){ setStatus('Invalid seed'); setTimeout(()=>setStatus(''),1500); return; }
+  board = decoded.board;
+  ports = decoded.ports;
+  render(); updatePanel();
+  setStatus('Loaded!'); setTimeout(()=>setStatus(''),1500);
+}
+
+// ── DRAWING ────────────────────────────────────────────────────────────────────
+function hexPath(cx, cy, size) {
+  const c = hexCorners(cx, cy, size);
+  ctx.beginPath();
+  c.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));
+  ctx.closePath();
+}
+
+function drawHex(hex) {
+  const {x,y} = hexCenter(hex.pos);
+  const inner  = HS - 2;
+
+  // Clip image to hex
+  ctx.save();
+  hexPath(x,y,inner);
+  ctx.clip();
+  const img = IMGS[hex.resource];
+  if(img&&img.complete&&img.naturalWidth>0) {
+    const bw=HS*Math.sqrt(3)*1.05, bh=HS*2*1.05;
+    const asp=img.naturalWidth/img.naturalHeight;
+    let dw,dh;
+    if(asp>=bw/bh){dh=bh;dw=dh*asp;}else{dw=bw;dh=dw/asp;}
+    ctx.drawImage(img,x-dw/2,y-dh/2,dw,dh);
+  } else {
+    ctx.fillStyle=RES_COLOR[hex.resource]; ctx.fill();
+  }
+  ctx.restore();
+
+  // Sandy border ring
+  hexPath(x,y,inner);
+  ctx.strokeStyle='#e0c88c'; ctx.lineWidth=5; ctx.stroke();
+  hexPath(x,y,HS);
+  ctx.strokeStyle='#b89a50'; ctx.lineWidth=1.5; ctx.stroke();
+
+  // Number token
+  if(hex.number!==null) {
+    const hot = hex.number===6||hex.number===8;
+    // shadow
+    ctx.beginPath(); ctx.arc(x,y+1.5,21,0,Math.PI*2);
+    ctx.fillStyle='rgba(0,0,0,0.28)'; ctx.fill();
+    // token
+    ctx.beginPath(); ctx.arc(x,y,21,0,Math.PI*2);
+    ctx.fillStyle='#f5edd8'; ctx.fill();
+    ctx.strokeStyle='#c8a87a'; ctx.lineWidth=1.5; ctx.stroke();
+    // number
+    ctx.fillStyle=hot?'#c0392b':'#1a0a00';
+    ctx.font=`bold ${hex.number>=10?15:17}px Georgia`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(hex.number,x,y-3);
+    // dots
+    const dots=PIPS[hex.number]||0;
+    const dw=(dots-1)*4;
+    for(let d=0;d<dots;d++){
+      ctx.beginPath(); ctx.arc(x-dw/2+d*4,y+10,1.8,0,Math.PI*2);
+      ctx.fillStyle=hot?'#c0392b':'#1a0a00'; ctx.fill();
+    }
+  }
+}
+
+function drawPorts() {
+  ports.forEach((type, si) => {
+    const slot = PORT_SLOTS[si];
+    if(slot.hexIdx>=board.length) return;
+    const {x,y} = hexCenter(board[slot.hexIdx].pos);
+    const corners = hexCorners(x,y,HS);
+    const c1=corners[slot.side%6], c2=corners[(slot.side+1)%6];
+    const mx=(c1.x+c2.x)/2, my=(c1.y+c2.y)/2;
+    const dx=mx-x,dy=my-y,len=Math.sqrt(dx*dx+dy*dy);
+    const px=mx+(dx/len)*30, py=my+(dy/len)*30;
+
+    // Connection lines
+    ctx.beginPath(); ctx.moveTo(c1.x,c1.y); ctx.lineTo(px,py);
+    ctx.strokeStyle='#8b6914'; ctx.lineWidth=1; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(c2.x,c2.y); ctx.lineTo(px,py);
+    ctx.stroke();
+
+    // Port circle
+    ctx.beginPath(); ctx.arc(px,py,15,0,Math.PI*2);
+    const isGeneric = type==='generic';
+    ctx.fillStyle=isGeneric?'#f5e8c0':RES_COLOR[type]||'#f5e8c0';
+    ctx.fill();
+    ctx.strokeStyle='#8b6914'; ctx.lineWidth=1.5; ctx.stroke();
+
+    // Label
+    ctx.fillStyle=isGeneric?'#2c1a0e':'#fff';
+    ctx.font='bold 7px Georgia'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    if(isGeneric) {
+      ctx.fillText('3:1',px,py);
+    } else {
+      ctx.fillText(RES_LABEL[type]?.slice(0,3).toUpperCase()||'',px,py-3);
+      ctx.font='6px Georgia'; ctx.fillText('2:1',px,py+4);
+    }
+  });
+}
+
+function render() {
+  if(!board.length) return;
+
+  // Ocean
+  const g=ctx.createRadialGradient(CX,CY,80,CX,CY,380);
+  g.addColorStop(0,'#5ab3d4'); g.addColorStop(1,'#2a7db0');
+  ctx.fillStyle=g; ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // Island sand base
+  hexPath(CX,CY,HS*5.6);
+  ctx.fillStyle='#e0c06a'; ctx.fill();
+
+  drawPorts();
+  board.forEach(hex=>drawHex(hex));
+}
+
+// ── PANEL ──────────────────────────────────────────────────────────────────────
+function colorClass(v) { return v>=80?'good':v>=55?'warn':'bad'; }
+
+function updatePanel() {
+  const sc = calcScore(board);
+  document.getElementById('score-big').textContent = sc;
+  document.getElementById('score-fill').style.width = sc+'%';
+
+  const sub = subScores(board);
+  const rows = [
+    ['No 6/8 adjacent',    sub.adjacency],
+    ['No clumping',        sub.clumping],
+    ['No starvation',      sub.starvation],
+    ['Pip balance',        sub.pipBalance],
+    ['Starting spots',     sub.startSpots],
+  ];
+  document.getElementById('sub-scores').innerHTML = rows.map(([name,val])=>
+    `<div class="sub-row">
+      <span class="sub-name">${name}</span>
+      <span class="sub-val ${colorClass(Math.round(val))}">${Math.round(val)}</span>
+    </div>`
+  ).join('');
+
+  // Update seed display
+  const box = document.getElementById('seed-box');
+  box.removeAttribute('readonly');
+  box.value = encodeSeed(board,ports);
+  box.setAttribute('readonly','');
+
+  // Legend
+  document.getElementById('legend').innerHTML = RESOURCES.map(r=>
+    `<div class="legend-item">
+      <div class="legend-swatch" style="background:${RES_COLOR[r]}"></div>
+      <span>${RES_LABEL[r]}</span>
+    </div>`
+  ).join('');
+}
+
+function setStatus(html) { document.getElementById('status').innerHTML=html; }
+
+// ── INIT ───────────────────────────────────────────────────────────────────────
+setStatus('<span class="spinner"></span>Loading textures…');
+loadImages(() => { cmdNew(); });
+
+// Allow clicking seed box to select all for easy copy
+document.getElementById('seed-box').addEventListener('click',function(){
+  this.removeAttribute('readonly');
+  this.select();
+  this.setAttribute('readonly','');
+});
+</script>
+</body>
+</html>
